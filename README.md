@@ -292,6 +292,22 @@ helm upgrade --install strimzi-cluster-operator \
   --set 'watchNamespaces={saga-go}'
 ```
 
+**Install Envoy Gateway**
+
+Installs the Gateway API CRDs and the Envoy Gateway controller, which serves the `Gateway` and `HTTPRoute`
+from `examples/deploy/k8s/gateway.yaml`.
+
+```shell
+helm upgrade --install eg \
+  oci://docker.io/envoyproxy/gateway-helm \
+  --version 1.10.1 \
+  --namespace envoy-gateway-system \
+  --create-namespace
+
+kubectl wait --timeout=5m -n envoy-gateway-system \
+  deployment/envoy-gateway --for=condition=Available
+```
+
 **Deploy project**
 
 ```shell
@@ -311,6 +327,31 @@ kubectl port-forward -n saga-go service/mailhog 8025:8025    # MailHog UI
 ```shell
 kubectl port-forward -n saga-go service/lgtm 3000:3000       # Grafana UI
 ```
+
+**Expose UIs through the gateway**
+
+Envoy Gateway exposes the gateway as a `LoadBalancer` Service. Minikube has no cloud load balancer,
+so run `minikube tunnel` in a separate terminal and keep it running. It gives the Service an external IP
+and may ask for `sudo`, because it adds a network route on your machine.
+
+```shell
+minikube tunnel
+```
+
+The gateway routes by hostname. Point the hostnames at the gateway address in `/etc/hosts`, which
+takes the place of DNS records:
+
+```shell
+GATEWAY_IP=$(kubectl get gateway -n saga-go envoy -o jsonpath='{.status.addresses[0].value}')
+
+echo "$GATEWAY_IP kafka-ui.saga-go.test mailhog.saga-go.test grafana.saga-go.test" | sudo tee -a /etc/hosts
+```
+
+If the gateway is recreated, its address can change: replace the old line in `/etc/hosts`.
+
+- Kafka UI: http://kafka-ui.saga-go.test
+- MailHog UI: http://mailhog.saga-go.test
+- Grafana UI: http://grafana.saga-go.test
 
 ## License
 
