@@ -258,15 +258,35 @@ UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `loca
 - kubectl
 - minikube
 - helm
+- docker
 
 #### Setup
 
-**Load images**
+**Start minikube**
+
+The whole stack (Kafka, three PostgreSQL clusters, the OTel-LGTM stack, Envoy and the components) needs more
+than the default minikube resources:
 
 ```shell
+minikube start --cpus=4 --memory=8g
+```
+
+**Build and load images**
+
+```shell
+cd examples
+make docker-build          # builds the four component images
+cd ..
+
 for img in mail-sender tx-consumer tx-producer tx-validator; do
   minikube image load $img:0.0.1
 done
+```
+
+**Create namespace**
+
+```shell
+kubectl apply -f examples/deploy/k8s/namespace.yaml
 ```
 
 **Install cloudnative-pg operator**
@@ -282,8 +302,6 @@ helm upgrade --install cnpg \
 **Install strimzi operator**
 
 ```shell
-kubectl create namespace saga-go
-
 helm upgrade --install strimzi-cluster-operator \
   oci://quay.io/strimzi-helm/strimzi-kafka-operator \
   --version 1.2.0 \
@@ -312,23 +330,19 @@ kubectl wait --timeout=5m -n envoy-gateway-system \
 
 ```shell
 kubectl apply -R -f examples/deploy/k8s/
+
+kubectl wait --timeout=10m -n saga-go kafka/kafka --for=condition=Ready
 ```
 
-**Port-forward UIs**
+The components restart until Kafka and their databases are ready. `tx-producer` is a Job with a retry limit, so it
+can fail before Kafka is up. If `kubectl get job -n saga-go tx-producer` shows it as failed, run it again:
 
 ```shell
-kubectl port-forward -n saga-go service/kafka-ui 8080:8080   # Kafka UI
+kubectl delete job -n saga-go tx-producer
+kubectl apply -f examples/deploy/k8s/tx-producer.yaml
 ```
 
-```shell
-kubectl port-forward -n saga-go service/mailhog 8025:8025    # MailHog UI
-```
-
-```shell
-kubectl port-forward -n saga-go service/lgtm 3000:3000       # Grafana UI
-```
-
-**Expose UIs through the gateway**
+#### Access UIs
 
 Envoy Gateway exposes the gateway as a `LoadBalancer` Service. Minikube has no cloud load balancer,
 so run `minikube tunnel` in a separate terminal and keep it running. It gives the Service an external IP
@@ -344,14 +358,45 @@ takes the place of DNS records:
 ```shell
 GATEWAY_IP=$(kubectl get gateway -n saga-go envoy -o jsonpath='{.status.addresses[0].value}')
 
-echo "$GATEWAY_IP kafka-ui.saga-go.test mailhog.saga-go.test grafana.saga-go.test" | sudo tee -a /etc/hosts
+sudo tee -a /etc/hosts <<EOF
+# Added by saga-go
+# To reach the saga-go UIs through the minikube gateway:
+$GATEWAY_IP kafka-ui.saga-go.test mailhog.saga-go.test grafana.saga-go.test
+# End of saga-go section
+EOF
 ```
 
-If the gateway is recreated, its address can change: replace the old line in `/etc/hosts`.
+If the gateway is recreated, its address can change: remove the section (see [Cleanup](#cleanup)) and add it
+again.
 
 - Kafka UI: http://kafka-ui.saga-go.test
 - MailHog UI: http://mailhog.saga-go.test
 - Grafana UI: http://grafana.saga-go.test
+
+#### Port-forward services
+
+For debugging, you can bypass the gateway and port-forward a service directly:
+
+```shell
+kubectl port-forward -n saga-go service/kafka-ui 8080:8080   # Kafka UI
+```
+
+```shell
+kubectl port-forward -n saga-go service/mailhog 8025:8025    # MailHog UI
+```
+
+```shell
+kubectl port-forward -n saga-go service/lgtm 3000:3000       # Grafana UI
+```
+
+UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `localhost:3000`.
+
+#### Cleanup
+
+```shell
+minikube delete
+sudo sed -i '/^# Added by saga-go$/,/^# End of saga-go section$/d' /etc/hosts
+```
 
 ## License
 
