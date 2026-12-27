@@ -16,7 +16,7 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: tx-producer
-          image: tx-producer:0.0.1
+          image: tx-producer:0.0.2
           env:
             - name: TX_PRODUCER_OTEL_COLLECTOR_HOST
               value: lgtm:4317

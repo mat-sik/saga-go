@@ -63,7 +63,7 @@ spec:
     spec:
       containers:
         - name: mail-sender
-          image: mail-sender:0.0.1
+          image: mail-sender:0.0.2
           env:
             - name: MAIL_SENDER_OTEL_COLLECTOR_HOST
               value: lgtm:4317

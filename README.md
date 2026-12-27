@@ -239,8 +239,8 @@ Docker Compose file sets all of them for local use.
 
 Compose file: [
 `examples/deploy/docker-compose.yaml`](https://github.com/mat-sik/saga-go/blob/main/examples/deploy/docker-compose.yaml).
-It expects locally built `tx-producer`, `tx-consumer`, `tx-validator`, and `mail-sender` images (version `0.0.1`
-by default) plus Kafka, a Postgres instance per component, MailHog, and the Grafana OTel-LGTM stack.
+It expects locally built `tx-producer`, `tx-consumer`, `tx-validator`, and `mail-sender` images (tagged with
+the latest `saga/v*` Git tag) plus Kafka, a Postgres instance per component, MailHog, and the Grafana OTel-LGTM stack.
 
 ```shell
 cd examples
@@ -258,23 +258,9 @@ UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `loca
 - kubectl
 - minikube
 - git
-- docker (on macOS, for example through [Colima](https://github.com/abiosoft/colima))
+- docker (on macOS, see [Colima on macOS](#colima-on-macos))
 
 #### Setup
-
-**Start Colima (macOS)**
-
-Skip this step if Docker already runs on your machine, for example through Docker Desktop. Colima runs Docker in a
-virtual machine, and minikube runs inside it, so the machine needs more memory than minikube:
-
-```shell
-brew install colima docker
-
-colima start --cpu 6 --memory 12 --vm-type vz --vz-rosetta --mount-type virtiofs
-```
-
-`--vz-rosetta` runs amd64 images on Apple silicon. Leave it out on an Intel Mac. If Colima is already running with fewer
-resources, run `colima stop` first. Check the result with `colima list`.
 
 **Start minikube**
 
@@ -292,12 +278,12 @@ kubectl config use-context saga-go
 ```shell
 cd examples
 make docker-build          # builds the four component images
+make minikube-load         # loads them into the saga-go minikube profile
 cd ..
-
-for img in mail-sender tx-consumer tx-producer tx-validator; do
-  minikube image load -p saga-go $img:0.0.1
-done
 ```
+
+Both use the latest `saga/v*` Git tag as the image version, and the manifests must use the same one. After creating a
+new tag, run `make set-image-version` in `examples` and commit the result, because Argo CD only sees committed changes.
 
 **Install Argo CD**
 
@@ -315,10 +301,8 @@ Argo CD reads this repository from your machine at `git://host.minikube.internal
 repository root in a separate terminal and keep it running. The directory must be named `saga-go`:
 
 ```shell
-git daemon --listen=127.0.0.1 --reuseaddr --export-all --base-path="$(dirname "$PWD")" "$PWD"
+git daemon --reuseaddr --export-all --base-path="$(dirname "$PWD")" "$PWD"
 ```
-
-On Linux, leave out `--listen=127.0.0.1`: the cluster cannot reach the loopback address of the host there.
 
 Check that Argo CD can reach it. This prints the commit hash of each branch:
 
@@ -438,19 +422,42 @@ UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `loca
 
 #### Cleanup
 
-To pause and keep the state, stop the cluster. Start it again with `colima start` and `minikube start -p saga-go`:
+To pause and keep the state, stop the cluster. Start it again with `minikube start -p saga-go`:
 
 ```shell
 minikube stop -p saga-go
-colima stop                # if you use Colima
 ```
 
 To remove everything:
 
 ```shell
 minikube delete -p saga-go
-colima stop                # if you use Colima
 sudo sed -i.bak '/^# Added by saga-go$/,/^# End of saga-go section$/d' /etc/hosts
+```
+
+#### Colima on macOS
+
+[Colima](https://github.com/abiosoft/colima) is one way to run Docker on macOS. You do not need it if Docker already
+runs on your machine, for example through Docker Desktop.
+
+Start it before minikube. Colima runs Docker in a virtual machine, and minikube runs inside it, so the machine needs
+more memory than minikube:
+
+```shell
+brew install colima docker docker-buildx
+
+colima start --cpu 6 --memory 12 --vm-type vz --vz-rosetta --mount-type virtiofs
+```
+
+`--vz-rosetta` runs amd64 images on Apple silicon. Leave it out on an Intel Mac. If Colima is already running with fewer
+resources, run `colima stop` first. Check the result with `colima list`.
+
+You can add `--listen=127.0.0.1` to the `git daemon` command, so that only your machine can reach it.
+
+Stop Colima after you stop or delete the minikube cluster. `colima start` brings it back with the same settings:
+
+```shell
+colima stop
 ```
 
 ## License
