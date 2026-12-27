@@ -258,17 +258,33 @@ UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `loca
 - kubectl
 - minikube
 - git
-- docker
+- docker (on macOS, for example through [Colima](https://github.com/abiosoft/colima))
 
 #### Setup
 
-**Start minikube**
+**Start Colima (macOS)**
 
-The whole stack (Kafka, three PostgreSQL clusters, the OTel-LGTM stack, Envoy and the components) needs more
-than the default minikube resources:
+Skip this step if Docker already runs on your machine, for example through Docker Desktop. Colima runs Docker in a
+virtual machine, and minikube runs inside it, so the machine needs more memory than minikube:
 
 ```shell
-minikube start --cpus=4 --memory=8g
+brew install colima docker
+
+colima start --cpu 6 --memory 12 --vm-type vz --vz-rosetta --mount-type virtiofs
+```
+
+`--vz-rosetta` runs amd64 images on Apple silicon. Leave it out on an Intel Mac. If Colima is already running with fewer
+resources, run `colima stop` first. Check the result with `colima list`.
+
+**Start minikube**
+
+The whole stack (Argo CD, Kafka, three PostgreSQL clusters, the OTel-LGTM stack, Envoy and the components) needs more
+than the default minikube resources. The `saga-go` profile keeps this cluster separate from your other minikube clusters:
+
+```shell
+minikube start --driver docker --cpus 6 --memory 11g -p saga-go
+
+kubectl config use-context saga-go
 ```
 
 **Build and load images**
@@ -279,7 +295,7 @@ make docker-build          # builds the four component images
 cd ..
 
 for img in mail-sender tx-consumer tx-producer tx-validator; do
-  minikube image load $img:0.0.1
+  minikube image load -p saga-go $img:0.0.1
 done
 ```
 
@@ -299,7 +315,16 @@ Argo CD reads this repository from your machine at `git://host.minikube.internal
 repository root in a separate terminal and keep it running. The directory must be named `saga-go`:
 
 ```shell
-git daemon --reuseaddr --export-all --base-path="$(dirname "$PWD")" "$PWD"
+git daemon --listen=127.0.0.1 --reuseaddr --export-all --base-path="$(dirname "$PWD")" "$PWD"
+```
+
+On Linux, leave out `--listen=127.0.0.1`: the cluster cannot reach the loopback address of the host there.
+
+Check that Argo CD can reach it. This prints the commit hash of each branch:
+
+```shell
+kubectl exec -n argocd deploy/argocd-repo-server -c argocd-repo-server -- \
+  git ls-remote --heads git://host.minikube.internal/saga-go
 ```
 
 Argo CD only sees committed changes on the branch set in `targetRevision` and `revision`.
@@ -332,14 +357,44 @@ kubectl delete job -n saga-go tx-producer
 kubectl apply -f examples/deploy/k8s/manifests/saga-go/tx-producer/tx-producer.yaml
 ```
 
+#### Access Argo CD
+
+```shell
+kubectl port-forward -n argocd service/argocd-server 8443:443
+```
+
+Open https://localhost:8443 and accept the self-signed certificate. The user is `admin`, and this prints the password:
+
+```shell
+kubectl get secret -n argocd argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+Argo CD checks Git every few minutes. To check now, click REFRESH in the UI, or:
+
+```shell
+kubectl annotate application -n argocd <name> argocd.argoproj.io/refresh=normal --overwrite
+```
+
+`root.yaml` is not watched. After editing it, run `kubectl apply -f examples/deploy/k8s/root.yaml` again.
+
+If an Application is not `Synced` and `Healthy`, `kubectl describe application -n argocd <name>` shows why:
+
+| Problem                               | Likely cause                                                                                  |
+|---------------------------------------|-----------------------------------------------------------------------------------------------|
+| `Connection refused` for the repo     | `git daemon` is not running                                                                   |
+| `repository not exported`             | `git daemon` was not started from the repository root, or the directory is not named `saga-go` |
+| `no matches for kind`                 | The operator that installs this type is not ready yet                                         |
+| A change is not deployed              | It is not committed, or Argo CD has not checked Git yet                                       |
+| A fix is not picked up after a failure | Argo CD is still retrying the old commit: click TERMINATE on the running sync                 |
+
 #### Access UIs
 
 Envoy Gateway exposes the gateway as a `LoadBalancer` Service. Minikube has no cloud load balancer,
-so run `minikube tunnel` in a separate terminal and keep it running. It gives the Service an external IP
+so run the tunnel in a separate terminal and keep it running. It gives the Service an external IP
 and may ask for `sudo`, because it adds a network route on your machine.
 
 ```shell
-minikube tunnel
+minikube tunnel -p saga-go
 ```
 
 The gateway routes by hostname. Point the hostnames at the gateway address in `/etc/hosts`, which
@@ -383,9 +438,19 @@ UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `loca
 
 #### Cleanup
 
+To pause and keep the state, stop the cluster. Start it again with `colima start` and `minikube start -p saga-go`:
+
 ```shell
-minikube delete
-sudo sed -i '/^# Added by saga-go$/,/^# End of saga-go section$/d' /etc/hosts
+minikube stop -p saga-go
+colima stop                # if you use Colima
+```
+
+To remove everything:
+
+```shell
+minikube delete -p saga-go
+colima stop                # if you use Colima
+sudo sed -i.bak '/^# Added by saga-go$/,/^# End of saga-go section$/d' /etc/hosts
 ```
 
 ## License
