@@ -36,7 +36,7 @@ spec:
     spec:
       containers:
         - name: tx-consumer
-          image: tx-consumer:0.0.1
+          image: tx-consumer:0.0.2
           env:
             - name: TX_CONSUMER_OTEL_COLLECTOR_HOST
               value: lgtm:4317

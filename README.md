@@ -239,8 +239,8 @@ Docker Compose file sets all of them for local use.
 
 Compose file: [
 `examples/deploy/docker-compose.yaml`](https://github.com/mat-sik/saga-go/blob/main/examples/deploy/docker-compose.yaml).
-It expects locally built `tx-producer`, `tx-consumer`, `tx-validator`, and `mail-sender` images (version `0.0.1`
-by default) plus Kafka, a Postgres instance per component, MailHog, and the Grafana OTel-LGTM stack.
+It expects locally built `tx-producer`, `tx-consumer`, `tx-validator`, and `mail-sender` images (tagged with
+the latest `saga/v*` Git tag) plus Kafka, a Postgres instance per component, MailHog, and the Grafana OTel-LGTM stack.
 
 ```shell
 cd examples
@@ -257,18 +257,20 @@ UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `loca
 
 - kubectl
 - minikube
-- helm
-- docker
+- git
+- docker (on macOS, see [Colima on macOS](#colima-on-macos))
 
 #### Setup
 
 **Start minikube**
 
-The whole stack (Kafka, three PostgreSQL clusters, the OTel-LGTM stack, Envoy and the components) needs more
-than the default minikube resources:
+The whole stack (Argo CD, Kafka, three PostgreSQL clusters, the OTel-LGTM stack, Envoy and the components) needs more
+than the default minikube resources. The `saga-go` profile keeps this cluster separate from your other minikube clusters:
 
 ```shell
-minikube start --cpus=4 --memory=8g
+minikube start --driver docker --cpus 6 --memory 11g -p saga-go
+
+kubectl config use-context saga-go
 ```
 
 **Build and load images**
@@ -276,80 +278,107 @@ minikube start --cpus=4 --memory=8g
 ```shell
 cd examples
 make docker-build          # builds the four component images
+make minikube-load         # loads them into the saga-go minikube profile
 cd ..
-
-for img in mail-sender tx-consumer tx-producer tx-validator; do
-  minikube image load $img:0.0.1
-done
 ```
 
-**Create namespace**
+Both use the latest `saga/v*` Git tag as the image version, and the manifests must use the same one. After creating a
+new tag, run `make set-image-version` in `examples` and commit the result, because Argo CD only sees committed changes.
+
+**Install Argo CD**
 
 ```shell
-kubectl apply -f examples/deploy/k8s/namespace.yaml
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+kubectl wait --timeout=5m -n argocd deployment --all --for=condition=Available
 ```
 
-**Install cloudnative-pg operator**
+**Serve the repository to the cluster**
+
+Argo CD reads this repository from your machine at `git://host.minikube.internal/saga-go`. Run this from the
+repository root in a separate terminal and keep it running. The directory must be named `saga-go`:
 
 ```shell
-helm upgrade --install cnpg \
-  oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg \
-  --version 0.29.0 \
-  --namespace cnpg-system \
-  --create-namespace
+git daemon --reuseaddr --export-all --base-path="$(dirname "$PWD")" "$PWD"
 ```
 
-**Install strimzi operator**
+Check that Argo CD can reach it. This prints the commit hash of each branch:
 
 ```shell
-helm upgrade --install strimzi-cluster-operator \
-  oci://quay.io/strimzi-helm/strimzi-kafka-operator \
-  --version 1.2.0 \
-  --namespace strimzi-system \
-  --create-namespace \
-  --set 'watchNamespaces={saga-go}'
+kubectl exec -n argocd deploy/argocd-repo-server -c argocd-repo-server -- \
+  git ls-remote --heads git://host.minikube.internal/saga-go
 ```
 
-**Install Envoy Gateway**
-
-Installs the Gateway API CRDs and the Envoy Gateway controller, which serves the `Gateway` and `HTTPRoute`
-from `examples/deploy/k8s/gateway.yaml`.
-
-```shell
-helm upgrade --install eg \
-  oci://docker.io/envoyproxy/gateway-helm \
-  --version 1.10.1 \
-  --namespace envoy-gateway-system \
-  --create-namespace
-
-kubectl wait --timeout=5m -n envoy-gateway-system \
-  deployment/envoy-gateway --for=condition=Available
-```
+Argo CD only sees committed changes on the branch set in `targetRevision` and `revision`.
 
 **Deploy project**
 
 ```shell
-kubectl apply -R -f examples/deploy/k8s/
+kubectl apply -f examples/deploy/k8s/root.yaml
 
-kubectl wait --timeout=10m -n saga-go kafka/kafka --for=condition=Ready
+kubectl get applications -n argocd --watch
 ```
 
-The components restart until Kafka and their databases are ready. `tx-producer` is a Job with a retry limit, so it
-can fail before Kafka is up. If `kubectl get job -n saga-go tx-producer` shows it as failed, run it again:
+The `root` Application creates the other Applications: the `saga-go` namespace, the CloudNativePG, Strimzi and
+Envoy Gateway operators, the `GatewayClass`, and one Application per directory in `examples/deploy/k8s/manifests/saga-go`.
+The Applications live in the `argocd` namespace and the project's workloads in `saga-go`.
+
+Everything syncs at once, so some Applications fail until the operators have installed their CRDs. Argo CD retries a
+failed sync 5 times over about 2.5 minutes. If an Application is still failed after that, sync it again:
+
+```shell
+kubectl patch application -n argocd <name> --type merge \
+  -p '{"operation":{"sync":{"syncOptions":["CreateNamespace=true","ServerSideApply=true"]}}}'
+```
+
+The components restart until Kafka and their databases are ready. `tx-producer` is a Job with a retry limit, so it can
+fail before Kafka is up. If `kubectl get job -n saga-go tx-producer` shows it as failed, run it again:
 
 ```shell
 kubectl delete job -n saga-go tx-producer
-kubectl apply -f examples/deploy/k8s/tx-producer.yaml
+kubectl apply -f examples/deploy/k8s/manifests/saga-go/tx-producer/tx-producer.yaml
 ```
+
+#### Access Argo CD
+
+```shell
+kubectl port-forward -n argocd service/argocd-server 8443:443
+```
+
+Open https://localhost:8443 and accept the self-signed certificate. The user is `admin`, and this prints the password:
+
+```shell
+kubectl get secret -n argocd argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+Argo CD checks Git every few minutes. To check now, click REFRESH in the UI, or:
+
+```shell
+kubectl annotate application -n argocd <name> argocd.argoproj.io/refresh=normal --overwrite
+```
+
+`root.yaml` is not watched. After editing it, run `kubectl apply -f examples/deploy/k8s/root.yaml` again.
+
+If an Application is not `Synced` and `Healthy`, `kubectl describe application -n argocd <name>` shows why:
+
+| Problem                               | Likely cause                                                                                  |
+|---------------------------------------|-----------------------------------------------------------------------------------------------|
+| `Connection refused` for the repo     | `git daemon` is not running                                                                   |
+| `repository not exported`             | `git daemon` was not started from the repository root, or the directory is not named `saga-go` |
+| `no matches for kind`                 | The operator that installs this type is not ready yet                                         |
+| A change is not deployed              | It is not committed, or Argo CD has not checked Git yet                                       |
+| A fix is not picked up after a failure | Argo CD is still retrying the old commit: click TERMINATE on the running sync                 |
 
 #### Access UIs
 
 Envoy Gateway exposes the gateway as a `LoadBalancer` Service. Minikube has no cloud load balancer,
-so run `minikube tunnel` in a separate terminal and keep it running. It gives the Service an external IP
+so run the tunnel in a separate terminal and keep it running. It gives the Service an external IP
 and may ask for `sudo`, because it adds a network route on your machine.
 
 ```shell
-minikube tunnel
+minikube tunnel -p saga-go
 ```
 
 The gateway routes by hostname. Point the hostnames at the gateway address in `/etc/hosts`, which
@@ -393,9 +422,42 @@ UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `loca
 
 #### Cleanup
 
+To pause and keep the state, stop the cluster. Start it again with `minikube start -p saga-go`:
+
 ```shell
-minikube delete
-sudo sed -i '/^# Added by saga-go$/,/^# End of saga-go section$/d' /etc/hosts
+minikube stop -p saga-go
+```
+
+To remove everything:
+
+```shell
+minikube delete -p saga-go
+sudo sed -i.bak '/^# Added by saga-go$/,/^# End of saga-go section$/d' /etc/hosts
+```
+
+#### Colima on macOS
+
+[Colima](https://github.com/abiosoft/colima) is one way to run Docker on macOS. You do not need it if Docker already
+runs on your machine, for example through Docker Desktop.
+
+Start it before minikube. Colima runs Docker in a virtual machine, and minikube runs inside it, so the machine needs
+more memory than minikube:
+
+```shell
+brew install colima docker docker-buildx
+
+colima start --cpu 6 --memory 12 --vm-type vz --vz-rosetta --mount-type virtiofs
+```
+
+`--vz-rosetta` runs amd64 images on Apple silicon. Leave it out on an Intel Mac. If Colima is already running with fewer
+resources, run `colima stop` first. Check the result with `colima list`.
+
+You can add `--listen=127.0.0.1` to the `git daemon` command, so that only your machine can reach it.
+
+Stop Colima after you stop or delete the minikube cluster. `colima start` brings it back with the same settings:
+
+```shell
+colima stop
 ```
 
 ## License

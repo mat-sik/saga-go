@@ -36,7 +36,7 @@ spec:
     spec:
       containers:
         - name: tx-validator
-          image: tx-validator:0.0.1
+          image: tx-validator:0.0.2
           env:
             - name: TX_VALIDATOR_OTEL_COLLECTOR_HOST
               value: lgtm:4317

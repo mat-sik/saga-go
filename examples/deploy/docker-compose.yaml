@@ -1,6 +1,6 @@
 services:
   tx-producer:
-    image: tx-producer:0.0.1
+    image: tx-producer:0.0.2
     restart: on-failure
     networks:
       - net
@@ -22,7 +22,7 @@ services:
       TX_PRODUCER_GENERATOR_MAX_VALUE: 100
 
   tx-consumer:
-    image: tx-consumer:0.0.1
+    image: tx-consumer:0.0.2
     restart: on-failure
     networks:
       - net
@@ -63,7 +63,7 @@ services:
       - tx-consumer:/var/lib/postgresql
 
   tx-validator:
-    image: tx-validator:0.0.1
+    image: tx-validator:0.0.2
     restart: on-failure
     networks:
       - net
@@ -103,7 +103,7 @@ services:
       - tx-validator:/var/lib/postgresql
 
   mail-sender:
-    image: mail-sender:0.0.1
+    image: mail-sender:0.0.2
     restart: on-failure
     networks:
       - net
