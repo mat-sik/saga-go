@@ -7,7 +7,7 @@ spec:
   project: default
   source:
     repoURL: git://host.minikube.internal/saga-go
-    targetRevision: argocd
+    targetRevision: main
     path: examples/deploy/k8s/manifests/infra/namespace
   destination:
     server: https://kubernetes.default.svc

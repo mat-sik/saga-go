@@ -9,7 +9,7 @@ spec:
   generators:
     - git:
         repoURL: git://host.minikube.internal/saga-go
-        revision: argocd
+        revision: main
         directories:
           - path: examples/deploy/k8s/manifests/saga-go/*
   syncPolicy:
@@ -21,7 +21,7 @@ spec:
       project: default
       source:
         repoURL: git://host.minikube.internal/saga-go
-        targetRevision: argocd
+        targetRevision: main
         path: '{{ .path.path }}'
       destination:
         server: https://kubernetes.default.svc
