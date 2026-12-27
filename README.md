@@ -257,7 +257,7 @@ UIs: Kafka UI on `localhost:8080`, MailHog on `localhost:8025`, Grafana on `loca
 
 - kubectl
 - minikube
-- helm
+- git
 - docker
 
 #### Setup
@@ -283,63 +283,53 @@ for img in mail-sender tx-consumer tx-producer tx-validator; do
 done
 ```
 
-**Create namespace**
+**Install Argo CD**
 
 ```shell
-kubectl apply -f examples/deploy/k8s/namespace.yaml
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+kubectl wait --timeout=5m -n argocd deployment --all --for=condition=Available
 ```
 
-**Install cloudnative-pg operator**
+**Serve the repository to the cluster**
+
+Argo CD reads this repository from your machine at `git://host.minikube.internal/saga-go`. Run this from the
+repository root in a separate terminal and keep it running. The directory must be named `saga-go`:
 
 ```shell
-helm upgrade --install cnpg \
-  oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg \
-  --version 0.29.0 \
-  --namespace cnpg-system \
-  --create-namespace
+git daemon --reuseaddr --export-all --base-path="$(dirname "$PWD")" "$PWD"
 ```
 
-**Install strimzi operator**
-
-```shell
-helm upgrade --install strimzi-cluster-operator \
-  oci://quay.io/strimzi-helm/strimzi-kafka-operator \
-  --version 1.2.0 \
-  --namespace strimzi-system \
-  --create-namespace \
-  --set 'watchNamespaces={saga-go}'
-```
-
-**Install Envoy Gateway**
-
-Installs the Gateway API CRDs and the Envoy Gateway controller, which serves the `Gateway` and `HTTPRoute`
-from `examples/deploy/k8s/gateway.yaml`.
-
-```shell
-helm upgrade --install eg \
-  oci://docker.io/envoyproxy/gateway-helm \
-  --version 1.10.1 \
-  --namespace envoy-gateway-system \
-  --create-namespace
-
-kubectl wait --timeout=5m -n envoy-gateway-system \
-  deployment/envoy-gateway --for=condition=Available
-```
+Argo CD only sees committed changes on the branch set in `targetRevision` and `revision`.
 
 **Deploy project**
 
 ```shell
-kubectl apply -R -f examples/deploy/k8s/
+kubectl apply -f examples/deploy/k8s/root.yaml
 
-kubectl wait --timeout=10m -n saga-go kafka/kafka --for=condition=Ready
+kubectl get applications -n argocd --watch
 ```
 
-The components restart until Kafka and their databases are ready. `tx-producer` is a Job with a retry limit, so it
-can fail before Kafka is up. If `kubectl get job -n saga-go tx-producer` shows it as failed, run it again:
+The `root` Application creates the other Applications: the `saga-go` namespace, the CloudNativePG, Strimzi and
+Envoy Gateway operators, the `GatewayClass`, and one Application per directory in `examples/deploy/k8s/manifests/saga-go`.
+The Applications live in the `argocd` namespace and the project's workloads in `saga-go`.
+
+Everything syncs at once, so some Applications fail until the operators have installed their CRDs. Argo CD retries a
+failed sync 5 times over about 2.5 minutes. If an Application is still failed after that, sync it again:
+
+```shell
+kubectl patch application -n argocd <name> --type merge \
+  -p '{"operation":{"sync":{"syncOptions":["CreateNamespace=true","ServerSideApply=true"]}}}'
+```
+
+The components restart until Kafka and their databases are ready. `tx-producer` is a Job with a retry limit, so it can
+fail before Kafka is up. If `kubectl get job -n saga-go tx-producer` shows it as failed, run it again:
 
 ```shell
 kubectl delete job -n saga-go tx-producer
-kubectl apply -f examples/deploy/k8s/tx-producer.yaml
+kubectl apply -f examples/deploy/k8s/manifests/saga-go/tx-producer/tx-producer.yaml
 ```
 
 #### Access UIs
