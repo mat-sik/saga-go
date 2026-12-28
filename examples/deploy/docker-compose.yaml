@@ -10,6 +10,7 @@ services:
     environment:
       TX_PRODUCER_OTEL_COLLECTOR_HOST: otel-lgtm:4317
       TX_PRODUCER_OTEL_SERVICE_NAME: tx-producer
+      TX_PRODUCER_PYROSCOPE_URL: http://otel-lgtm:4040
       TX_PRODUCER_KAFKA_SEEDS: kafka-broker:9092
       TX_PRODUCER_KAFKA_TRANSACTIONS_TOPIC: transactions
       TX_PRODUCER_PRODUCE_AMOUNT: 1000
@@ -34,6 +35,7 @@ services:
     environment:
       TX_CONSUMER_OTEL_COLLECTOR_HOST: otel-lgtm:4317
       TX_CONSUMER_OTEL_SERVICE_NAME: tx-consumer
+      TX_CONSUMER_PYROSCOPE_URL: http://otel-lgtm:4040
       TX_CONSUMER_DATABASE_URL: postgres://tx-consumer:tx-consumer@tx-consumer-db:5432/tx-consumer
       TX_CONSUMER_KAFKA_SEEDS: kafka-broker:9092
       TX_CONSUMER_KAFKA_TRANSACTIONS_TOPIC: transactions
@@ -75,6 +77,7 @@ services:
     environment:
       TX_VALIDATOR_OTEL_COLLECTOR_HOST: otel-lgtm:4317
       TX_VALIDATOR_OTEL_SERVICE_NAME: tx-validator
+      TX_VALIDATOR_PYROSCOPE_URL: http://otel-lgtm:4040
       TX_VALIDATOR_DATABASE_URL: postgres://tx-validator:tx-validator@tx-validator-db:5432/tx-validator
       TX_VALIDATOR_KAFKA_SEEDS: kafka-broker:9092
       TX_VALIDATOR_KAFKA_TRANSACTIONS_TOPIC: transactions
@@ -117,6 +120,7 @@ services:
     environment:
       MAIL_SENDER_OTEL_COLLECTOR_HOST: otel-lgtm:4317
       MAIL_SENDER_OTEL_SERVICE_NAME: mail-sender
+      MAIL_SENDER_PYROSCOPE_URL: http://otel-lgtm:4040
       MAIL_SENDER_DATABASE_URL: postgres://mail-sender:mail-sender@mail-sender-db:5432/mail-sender
       MAIL_SENDER_KAFKA_SEEDS: kafka-broker:9092
       MAIL_SENDER_KAFKA_ALARMS_TOPIC: alarms

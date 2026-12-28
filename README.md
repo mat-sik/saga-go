@@ -174,6 +174,7 @@ Docker Compose file sets all of them for local use.
 |-----------------------------------------------|---------------------------------------------------------------------------|
 | `TX_PRODUCER_OTEL_COLLECTOR_HOST`             | OTel collector address                                                    |
 | `TX_PRODUCER_OTEL_SERVICE_NAME`               | Service name reported to tracing (default `tx-producer`)                  |
+| `TX_PRODUCER_PYROSCOPE_URL`                   | Pyroscope URL for profiles (disabled if empty)                            |
 | `TX_PRODUCER_KAFKA_SEEDS`                     | Kafka seed brokers                                                        |
 | `TX_PRODUCER_KAFKA_TRANSACTIONS_TOPIC`        | Topic to publish registration commands to                                 |
 | `TX_PRODUCER_PRODUCE_AMOUNT`                  | Number of commands to generate                                            |
@@ -191,6 +192,7 @@ Docker Compose file sets all of them for local use.
 |-------------------------------------------------------|----------------------------------------------------------|
 | `TX_CONSUMER_OTEL_COLLECTOR_HOST`                     | OTel collector address                                   |
 | `TX_CONSUMER_OTEL_SERVICE_NAME`                       | Service name reported to tracing (default `tx-consumer`) |
+| `TX_CONSUMER_PYROSCOPE_URL`                           | Pyroscope URL for profiles (disabled if empty)           |
 | `TX_CONSUMER_DATABASE_URL`                            | Postgres connection string                               |
 | `TX_CONSUMER_KAFKA_SEEDS`                             | Kafka seed brokers                                       |
 | `TX_CONSUMER_KAFKA_TRANSACTIONS_TOPIC`                | Transactions topic to consume                            |
@@ -206,6 +208,7 @@ Docker Compose file sets all of them for local use.
 |--------------------------------------------------------|------------------------------------------------------------------------------|
 | `TX_VALIDATOR_OTEL_COLLECTOR_HOST`                     | OTel collector address                                                       |
 | `TX_VALIDATOR_OTEL_SERVICE_NAME`                       | Service name reported to tracing (default `tx-validator`)                    |
+| `TX_VALIDATOR_PYROSCOPE_URL`                           | Pyroscope URL for profiles (disabled if empty)                               |
 | `TX_VALIDATOR_DATABASE_URL`                            | Postgres connection string                                                   |
 | `TX_VALIDATOR_KAFKA_SEEDS`                             | Kafka seed brokers                                                           |
 | `TX_VALIDATOR_KAFKA_TRANSACTIONS_TOPIC`                | Transactions topic to consume                                                |
@@ -220,6 +223,7 @@ Docker Compose file sets all of them for local use.
 |-------------------------------------------------|----------------------------------------------------------|
 | `MAIL_SENDER_OTEL_COLLECTOR_HOST`               | OTel collector address                                   |
 | `MAIL_SENDER_OTEL_SERVICE_NAME`                 | Service name reported to tracing (default `mail-sender`) |
+| `MAIL_SENDER_PYROSCOPE_URL`                     | Pyroscope URL for profiles (disabled if empty)           |
 | `MAIL_SENDER_DATABASE_URL`                      | Postgres connection string                               |
 | `MAIL_SENDER_KAFKA_SEEDS`                       | Kafka seed brokers                                       |
 | `MAIL_SENDER_KAFKA_ALARMS_TOPIC`                | Alarms topic to consume                                  |

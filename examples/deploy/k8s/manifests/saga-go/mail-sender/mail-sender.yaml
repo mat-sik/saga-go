@@ -69,6 +69,8 @@ spec:
               value: lgtm:4317
             - name: MAIL_SENDER_OTEL_SERVICE_NAME
               value: mail-sender
+            - name: MAIL_SENDER_PYROSCOPE_URL
+              value: http://lgtm:4040
             - name: MAIL_SENDER_DATABASE_URL
               valueFrom:
                 secretKeyRef:

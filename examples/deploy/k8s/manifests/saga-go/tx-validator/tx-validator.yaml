@@ -42,6 +42,8 @@ spec:
               value: lgtm:4317
             - name: TX_VALIDATOR_OTEL_SERVICE_NAME
               value: tx-validator
+            - name: TX_VALIDATOR_PYROSCOPE_URL
+              value: http://lgtm:4040
             - name: TX_VALIDATOR_DATABASE_URL
               valueFrom:
                 secretKeyRef:
