@@ -22,6 +22,8 @@ spec:
               value: lgtm:4317
             - name: TX_PRODUCER_OTEL_SERVICE_NAME
               value: tx-producer
+            - name: TX_PRODUCER_PYROSCOPE_URL
+              value: http://lgtm:4040
             - name: TX_PRODUCER_KAFKA_SEEDS
               value: kafka-kafka-bootstrap:9092
             - name: TX_PRODUCER_KAFKA_TRANSACTIONS_TOPIC

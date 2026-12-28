@@ -42,6 +42,8 @@ spec:
               value: lgtm:4317
             - name: TX_CONSUMER_OTEL_SERVICE_NAME
               value: tx-consumer
+            - name: TX_CONSUMER_PYROSCOPE_URL
+              value: http://lgtm:4040
             - name: TX_CONSUMER_DATABASE_URL
               valueFrom:
                 secretKeyRef:

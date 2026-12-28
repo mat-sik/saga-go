@@ -53,6 +53,20 @@ func run() int {
 		}()
 	}
 
+	if conf.PyroscopeURL != "" {
+		var stopProfiler otelinit.ShutdownFunc
+		stopProfiler, err = otelinit.InitProfiler(conf.PyroscopeURL, conf.OTelServiceName)
+		if err != nil {
+			slog.Error("initializing profiler", "err", err)
+			return 1
+		}
+		defer func() {
+			if err = stopProfiler(context.Background()); err != nil {
+				slog.Error("stopping profiler", "err", err)
+			}
+		}()
+	}
+
 	pool, err := pgxpool.New(ctx, conf.DatabaseURL)
 	if err != nil {
 		slog.Error("creating pgx pool", "err", err)
